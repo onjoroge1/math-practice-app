@@ -242,6 +242,22 @@ export default function TopicSelectPage() {
           <p className="text-sm text-slate-600">See how to solve your addition and subtraction problems, one step at a time.</p>
         </Link>
 
+        {grade === 2 && (
+          <Link href="/grade2-reading-fluency" className="block">
+            <Card className="p-5 bg-gradient-to-r from-sky-500 to-indigo-600 text-white cursor-pointer hover:shadow-xl transition-all border-0">
+              <div className="flex items-center gap-4">
+                <div className="text-4xl flex-shrink-0">📖</div>
+                <div className="flex-1 min-w-0">
+                  <div className="mb-1 inline-flex rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">New • Reading</div>
+                  <h3 className="font-bold text-lg">Reading Fluency Test</h3>
+                  <p className="text-sm text-sky-50">Read a story out loud for one minute — words turn green or red as you read</p>
+                </div>
+                <ArrowRight className="w-6 h-6 flex-shrink-0" />
+              </div>
+            </Card>
+          </Link>
+        )}
+
         {grade === 5 && (
           <div className="space-y-4">
             <Link href="/grade5-social-studies" className="block">

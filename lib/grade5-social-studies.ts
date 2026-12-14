@@ -1,4 +1,5 @@
 import { EXAM_BANK_QUESTIONS, EXAM_BANK_TEST } from "@/lib/grade5-social-studies-exam-bank"
+import { TWENTIES_BANK_QUESTIONS, TWENTIES_BANK_TESTS } from "@/lib/grade5-social-studies-twenties-bank"
 
 export interface SocialStudiesQuestion {
   id: string
@@ -19,6 +20,8 @@ export interface SocialStudiesTest {
   questionIds: readonly string[]
   /** When set, every attempt draws this many random questions from `questionIds`. */
   drawCount?: number
+  /** When true, the runner records every answer and shows Aden his mastery of each topic (`skill`). */
+  trackMastery?: boolean
 }
 
 const q = (
@@ -97,12 +100,14 @@ const CLASS_MATERIAL_QUESTIONS: readonly SocialStudiesQuestion[] = [
 export const SOCIAL_STUDIES_QUESTIONS: readonly SocialStudiesQuestion[] = [
   ...CLASS_MATERIAL_QUESTIONS,
   ...EXAM_BANK_QUESTIONS,
+  ...TWENTIES_BANK_QUESTIONS,
 ]
 
 const chapter7Ids = SOCIAL_STUDIES_QUESTIONS.filter((question) => question.unit === "chapter-7").map((question) => question.id)
 const chapter8Ids = SOCIAL_STUDIES_QUESTIONS.filter((question) => question.unit === "chapter-8").map((question) => question.id)
 
 export const SOCIAL_STUDIES_TESTS: readonly SocialStudiesTest[] = [
+  ...TWENTIES_BANK_TESTS,
   EXAM_BANK_TEST,
   {
     id: "chapter-7",

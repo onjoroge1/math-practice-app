@@ -6,16 +6,24 @@ import { ArrowLeft, ArrowRight, CheckCircle2, RotateCcw, Target, XCircle } from 
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
+import SocialStudiesMasteryPanel from "@/components/social-studies-mastery-panel"
 import { trackDrillCompleted, trackDrillStarted } from "@/lib/analytics"
 import { saveDrillResult } from "@/lib/drill-results"
 import {
   drawSocialStudiesTestQuestions,
   getSocialStudiesTest,
+  getSocialStudiesTestQuestions,
   prepareSocialStudiesQuestionsByIds,
   scoreSocialStudiesTest,
   type SocialStudiesQuestion,
 } from "@/lib/grade5-social-studies"
 import { currentStudentContext } from "@/lib/iowa-progress"
+import {
+  getSocialStudiesMastery,
+  recordSocialStudiesAnswers,
+  summarizeSocialStudiesMastery,
+  type SocialStudiesMasteryStore,
+} from "@/lib/social-studies-mastery"
 import { recordSocialStudiesAttempt } from "@/lib/social-studies-progress"
 
 type Phase = "ready" | "running" | "results"
@@ -52,6 +60,7 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
   const [answers, setAnswers] = useState<Record<string, number>>({})
   const [showAllReview, setShowAllReview] = useState(false)
   const [resumed, setResumed] = useState(false)
+  const [mastery, setMastery] = useState<SocialStudiesMasteryStore>({})
   const studentIdRef = useRef("")
   const startedAtRef = useRef(0)
   const submittedRef = useRef(false)
@@ -64,6 +73,7 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
     }
 
     studentIdRef.current = student.id
+    setMastery(getSocialStudiesMastery(student.id))
     const draft = readDraft(student.id, testId)
     const draftQuestions = draft ? prepareSocialStudiesQuestionsByIds(testId, draft.questionIds, draft.seed ?? "") : []
     const expectedCount = drawSocialStudiesTestQuestions(testId).length
@@ -122,6 +132,13 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
   const selectedAnswer = currentQuestion ? answers[currentQuestion.id] : undefined
   const missedQuestions = questions.filter((question) => answers[question.id] !== question.answer)
   const reviewQuestions = showAllReview ? questions : missedQuestions
+  const masterySummary = test.trackMastery ? summarizeSocialStudiesMastery(getSocialStudiesTestQuestions(testId), mastery) : null
+  const attemptByTopic: Record<string, { correct: number; total: number }> = {}
+  for (const question of questions) {
+    const entry = (attemptByTopic[question.skill] ??= { correct: 0, total: 0 })
+    entry.total += 1
+    if (answers[question.id] === question.answer) entry.correct += 1
+  }
 
   function startTest() {
     if (test?.drawCount) {
@@ -143,6 +160,12 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
     submittedRef.current = true
     const completedAt = new Date().toISOString()
     recordSocialStudiesAttempt(studentIdRef.current, testId, result.percent)
+    if (test!.trackMastery) {
+      setMastery(recordSocialStudiesAnswers(
+        studentIdRef.current,
+        questions.map((question) => ({ id: question.id, correct: answers[question.id] === question.answer })),
+      ))
+    }
     saveDrillResult(
       {
         topic: `Social Studies: ${test!.shortTitle}`,
@@ -211,6 +234,8 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
           </Card>
         )}
 
+        {phase === "ready" && masterySummary && <SocialStudiesMasteryPanel {...masterySummary} />}
+
         {phase === "running" && currentQuestion && (
           <>
             {resumed && (
@@ -225,7 +250,8 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
               </div>
               <Progress value={((index + 1) / questions.length) * 100} className="mt-3 h-2" />
               <div className="mt-8">
-                <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-amber-800">{currentQuestion.skill}</span>
+                {/* Mastery topics are specific enough to hint at the answer, so they stay hidden until review. */}
+                {!test.trackMastery && <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-black uppercase tracking-wide text-amber-800">{currentQuestion.skill}</span>}
                 <h2 className="mt-4 text-2xl font-black leading-snug text-slate-900">{currentQuestion.prompt}</h2>
                 <fieldset className="mt-6 space-y-3">
                   <legend className="sr-only">Choose one answer</legend>
@@ -280,6 +306,8 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
               </div>
             </Card>
 
+            {masterySummary && <SocialStudiesMasteryPanel {...masterySummary} attempt={attemptByTopic} />}
+
             <Card className="rounded-3xl border-slate-200 bg-white p-6 shadow-lg sm:p-8">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
@@ -302,6 +330,7 @@ export default function Grade5SocialStudiesTest({ testId }: { testId: string }) 
                         <div className="flex items-start gap-3">
                           {correct ? <CheckCircle2 className="mt-0.5 h-6 w-6 flex-none text-emerald-600" /> : <XCircle className="mt-0.5 h-6 w-6 flex-none text-rose-600" />}
                           <div>
+                            {test.trackMastery && <p className="text-[11px] font-black uppercase tracking-wide text-slate-500">{question.skill}</p>}
                             <h3 className="font-black text-slate-900">{question.prompt}</h3>
                             {!correct && <p className="mt-2 text-sm text-rose-800"><strong>Aden chose:</strong> {question.choices[answers[question.id]]}</p>}
                             <p className="mt-1 text-sm text-emerald-800"><strong>Correct answer:</strong> {question.choices[question.answer]}</p>

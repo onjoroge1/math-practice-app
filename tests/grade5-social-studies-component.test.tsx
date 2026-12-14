@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import Grade5SocialStudiesTest from "@/components/grade5-social-studies-test"
 import { prepareSocialStudiesQuestionsByIds, prepareSocialStudiesTestQuestions } from "@/lib/grade5-social-studies"
+import { getSocialStudiesMastery } from "@/lib/social-studies-mastery"
 import { getAllSocialStudiesProgress } from "@/lib/social-studies-progress"
 
 const mocks = vi.hoisted(() => ({
@@ -96,5 +97,39 @@ describe("Grade 5 Social Studies test runner", () => {
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledWith("/topic-select"))
     expect(screen.queryByText(/Ready for 25 questions/i)).not.toBeInTheDocument()
+  })
+
+  it("runs a 20-question Roaring Twenties try and reports topic mastery", async () => {
+    render(<Grade5SocialStudiesTest testId="roaring-twenties" />)
+
+    expect(await screen.findByText(/Ready for 20 questions/i)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Topic mastery" })).toBeInTheDocument()
+    expect(screen.getAllByText("Not seen yet")).toHaveLength(10)
+    fireEvent.click(screen.getByRole("button", { name: /Start practice test/i }))
+
+    const draft = () => JSON.parse(localStorage.getItem("social-studies:draft:v1:aden-row:roaring-twenties")!) as { questionIds: string[]; seed: string }
+    const { questionIds, seed } = draft()
+    const questions = prepareSocialStudiesQuestionsByIds("roaring-twenties", questionIds, seed)
+    expect(questions).toHaveLength(20)
+
+    // Miss the first question on purpose, then answer the rest correctly.
+    for (let index = 0; index < questions.length; index += 1) {
+      const answerButtons = screen.getAllByRole("button").filter((button) => button.hasAttribute("aria-pressed"))
+      const choice = index === 0 ? (questions[0].answer + 1) % 4 : questions[index].answer
+      expect(screen.queryByText(questions[index].skill)).not.toBeInTheDocument()
+      fireEvent.click(answerButtons[choice])
+      fireEvent.click(screen.getByRole("button", { name: index === questions.length - 1 ? "Submit test" : "Next" }))
+    }
+
+    expect(await screen.findByText("95%")).toBeInTheDocument()
+    expect(screen.getByText("19 of 20 correct")).toBeInTheDocument()
+    expect(screen.getByText(/19 of \d+ known · 20 seen/)).toBeInTheDocument()
+    expect(screen.getAllByText(/This try: \d+\/\d+/).length).toBeGreaterThan(0)
+
+    const store = getSocialStudiesMastery("aden-row")
+    expect(Object.keys(store)).toHaveLength(20)
+    expect(store[questions[0].id]).toEqual({ seen: 1, correct: 0, lastCorrect: false })
+    expect(store[questions[1].id]).toEqual({ seen: 1, correct: 1, lastCorrect: true })
+    expect(getAllSocialStudiesProgress("aden-row")["roaring-twenties"]).toMatchObject({ best: 95, attempts: 1 })
   })
 })

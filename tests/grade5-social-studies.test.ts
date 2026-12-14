@@ -9,6 +9,7 @@ import {
   prepareSocialStudiesTestQuestions,
   scoreSocialStudiesTest,
 } from "@/lib/grade5-social-studies"
+import { getSocialStudiesMastery, recordSocialStudiesAnswers, summarizeSocialStudiesMastery } from "@/lib/social-studies-mastery"
 import { getAllSocialStudiesProgress, recordSocialStudiesAttempt } from "@/lib/social-studies-progress"
 
 describe("Aden's Grade 5 Social Studies exam prep", () => {
@@ -89,5 +90,54 @@ describe("Aden's Grade 5 Social Studies exam prep", () => {
 
     expect(getAllSocialStudiesProgress("aden-row")["chapter-7"]).toMatchObject({ best: 92, last: 76, attempts: 2 })
     expect(getAllSocialStudiesProgress("another-student")["chapter-7"]).toMatchObject({ best: 44, last: 44, attempts: 1 })
+  })
+
+  it("draws 20 random Roaring Twenties questions from a bank of 100+ with balanced answer keys", () => {
+    const twenties = getSocialStudiesTest("roaring-twenties")!
+    const chapter = getSocialStudiesTest("chapter-10")!
+    expect(twenties.drawCount).toBe(20)
+    expect(twenties.questionIds.length).toBeGreaterThanOrEqual(100)
+    expect(chapter.questionIds.length).toBeGreaterThan(twenties.questionIds.length)
+
+    const draw = drawSocialStudiesTestQuestions("roaring-twenties")
+    expect(draw).toHaveLength(20)
+    expect(new Set(draw.map((question) => question.id)).size).toBe(20)
+
+    const bank = getSocialStudiesTestQuestions("chapter-10")
+    const topics = new Set(bank.map((question) => question.skill))
+    expect(topics.size).toBe(12)
+    expect(new Set(getSocialStudiesTestQuestions("roaring-twenties").map((question) => question.skill)).size).toBe(10)
+    expect(new Set(bank.map((question) => question.prompt)).size).toBe(bank.length)
+    // The authored key is spread across A–D, so no letter is a giveaway even before rotation.
+    for (const position of [0, 1, 2, 3]) {
+      expect(bank.filter((question) => question.answer === position).length).toBeGreaterThan(bank.length / 5)
+    }
+  })
+
+  it("tracks topic mastery from each question's latest answer", () => {
+    const bank = getSocialStudiesTestQuestions("roaring-twenties")
+    const topic = bank[0].skill
+    const inTopic = bank.filter((question) => question.skill === topic)
+
+    expect(summarizeSocialStudiesMastery(bank, {}).overall).toMatchObject({ seen: 0, known: 0, level: "not-started" })
+
+    recordSocialStudiesAnswers("aden-row", inTopic.map((question, index) => ({ id: question.id, correct: index !== 0 })))
+    let summary = summarizeSocialStudiesMastery(bank, getSocialStudiesMastery("aden-row"))
+    let row = summary.topics.find((entry) => entry.topic === topic)!
+    expect(row).toMatchObject({ total: inTopic.length, seen: inTopic.length, known: inTopic.length - 1, level: "strong" })
+    expect(summary.topics.filter((entry) => entry.level === "not-started")).toHaveLength(summary.topics.length - 1)
+    expect(summary.overall.known).toBe(inTopic.length - 1)
+
+    // Getting a missed question right later repairs it; missing a known one takes it away.
+    recordSocialStudiesAnswers("aden-row", [{ id: inTopic[0].id, correct: true }, { id: inTopic[1].id, correct: false }])
+    const store = getSocialStudiesMastery("aden-row")
+    expect(store[inTopic[0].id]).toEqual({ seen: 2, correct: 1, lastCorrect: true })
+    expect(store[inTopic[1].id]).toEqual({ seen: 2, correct: 1, lastCorrect: false })
+
+    recordSocialStudiesAnswers("aden-row", inTopic.map((question) => ({ id: question.id, correct: false })))
+    summary = summarizeSocialStudiesMastery(bank, getSocialStudiesMastery("aden-row"))
+    row = summary.topics.find((entry) => entry.topic === topic)!
+    expect(row).toMatchObject({ known: 0, accuracy: 0, mastery: 0, level: "needs-review" })
+    expect(getSocialStudiesMastery("another-student")).toEqual({})
   })
 })
